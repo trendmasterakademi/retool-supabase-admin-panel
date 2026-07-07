@@ -1,0 +1,61 @@
+{
+  "uuid": "7c132890-a548-11ec-b909-0242ac120002",
+  "pageName": "Executive Transaction Control Plane",
+  "description": "Kurumsal onay akışlı, HubSpot ve Supabase entegrasyonlu yönetici kontrol paneli.",
+  "components": [
+    {
+      "name": "transactionTable",
+      "type": "table",
+      "properties": {
+        "data": "{{ getPendingTransactions.data }}",
+        "columns": [
+          { "name": "id", "label": "İşlem ID", "type": "text" },
+          { "name": "customer_name", "label": "Müşteri", "type": "text" },
+          { "name": "amount_formatted", "label": "Tutar (TL)", "type": "text", "value": "{{ item / 100 }}" },
+          { "name": "status", "label": "Durum", "type": "badge" },
+          { "name": "maker_email", "label": "Oluşturan (Maker)", "type": "text" }
+        ],
+        "rowButtons": [
+          {
+            "label": "Onayla",
+            "action": "triggerQuery",
+            "query": "approveTransactionQuery",
+            "disabled": "{{ current_user.email == currentRow.maker_email }}",
+            "tooltip": "{{ current_user.email == currentRow.maker_email ? 'Kendi işleminizi onaylayamazsınız' : 'İşlemi onaylayın (4 Göz)' }}"
+          },
+          {
+            "label": "Reddet",
+            "action": "triggerQuery",
+            "query": "rejectTransactionQuery"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hubspotSyncIndicator",
+      "type": "statusBadge",
+      "properties": {
+        "value": "{{ getHubspotStatus.data.synced ? 'HubSpot Aktif' : 'Senkronizasyon Gerekli' }}",
+        "color": "{{ getHubspotStatus.data.synced ? 'green' : 'orange' }}"
+      }
+    }
+  ],
+  "queries": [
+    {
+      "name": "getPendingTransactions",
+      "type": "postgresql",
+      "query": "SELECT t.id, t.amount_cents, t.currency, t.status, u.email as maker_email, concat(c.first_name, ' ', c.last_name) as customer_name FROM transactions t JOIN users u ON t.created_by = u.id JOIN customers c ON t.customer_id = c.id WHERE t.status = 'Pending';"
+    },
+    {
+      "name": "approveTransactionQuery",
+      "type": "rest_api",
+      "method": "POST",
+      "url": "https://api.sirket.com/api/transactions/{{ transactionTable.selectedRow.id }}/approve",
+      "body": {
+        "userId": "{{ current_user.id }}",
+        "userRole": "Checker",
+        "action": "Approve"
+      }
+    }
+  ]
+}
